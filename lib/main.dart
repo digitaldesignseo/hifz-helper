@@ -25,6 +25,123 @@ Future<void> main() async {
   runApp(HifzApp(pages: pages));
 }
 
+const surahArabic = [
+  "الفاتحة",
+  "البقرة",
+  "آل عمران",
+  "النساء",
+  "المائدة",
+  "الأنعام",
+  "الأعراف",
+  "الأنفال",
+  "التوبة",
+  "يونس",
+  "هود",
+  "يوسف",
+  "الرعد",
+  "إبراهيم",
+  "الحجر",
+  "النحل",
+  "بني إسرائيل",
+  "الكهف",
+  "مريم",
+  "طٰهٰ",
+  "الأنبياء",
+  "الحج",
+  "المؤمنون",
+  "النور",
+  "الفرقان",
+  "الشعراء",
+  "النمل",
+  "القصص",
+  "العنكبوت",
+  "الروم",
+  "لقمان",
+  "السجدة",
+  "الأحزاب",
+  "سبأ",
+  "فاطر",
+  "يٰسٓ",
+  "الصافات",
+  "صٓ",
+  "الزمر",
+  "المؤمن",
+  "حٰمٓ السجدة",
+  "الشورى",
+  "الزخرف",
+  "الدخان",
+  "الجاثية",
+  "الأحقاف",
+  "محمد",
+  "الفتح",
+  "الحجرات",
+  "قٓ",
+  "الذاريات",
+  "الطور",
+  "النجم",
+  "القمر",
+  "الرحمٰن",
+  "الواقعة",
+  "الحديد",
+  "المجادلة",
+  "الحشر",
+  "الممتحنة",
+  "الصف",
+  "الجمعة",
+  "المنافقون",
+  "التغابن",
+  "الطلاق",
+  "التحريم",
+  "الملك",
+  "القلم",
+  "الحاقة",
+  "المعارج",
+  "نوح",
+  "الجن",
+  "المزمل",
+  "المدثر",
+  "القيامة",
+  "الدهر",
+  "المرسلات",
+  "النبأ",
+  "النازعات",
+  "عبس",
+  "التكوير",
+  "الانفطار",
+  "المطففين",
+  "الانشقاق",
+  "البروج",
+  "الطارق",
+  "الأعلى",
+  "الغاشية",
+  "الفجر",
+  "البلد",
+  "الشمس",
+  "الليل",
+  "الضحى",
+  "الم نشرح",
+  "التين",
+  "العلق",
+  "القدر",
+  "البينة",
+  "الزلزال",
+  "العاديات",
+  "القارعة",
+  "التكاثر",
+  "العصر",
+  "الهمزة",
+  "الفيل",
+  "قريش",
+  "الماعون",
+  "الكوثر",
+  "الكافرون",
+  "النصر",
+  "اللهب",
+  "الإخلاص",
+  "الفلق",
+  "الناس",
+];
+
 const surahNames = [
   "Al-Fatihah",
   "Al-Baqarah",
@@ -367,7 +484,7 @@ class _HomeScreenState extends State<HomeScreen> {
             stopQari();
           } else {
             qariRep = 0;
-            playAyah(n);
+            _gapThenNext(n);
           }
         }
       }
@@ -396,6 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await qari.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
     } catch (_) {}
     await speak('App tayyar hai. Safha ${pageIndex + 1}');
+    _idleListen();
   }
 
   // Exit: always "Sadaqa Allahul Azeem" before closing.
@@ -406,6 +524,60 @@ class _HomeScreenState extends State<HomeScreen> {
     await stt.stop();
     await speak('صَدَقَ اللّٰهُ الْعَظِيْم', lang: 'ar');
     SystemNavigator.pop();
+  }
+
+  bool _sttInit = false;
+  Future<bool> _sttReady() async {
+    if (!_sttInit) _sttInit = await stt.initialize(onStatus: _onSttStatus);
+    return _sttInit;
+  }
+
+  bool get _idleSelf => mounted && !teacherOn && !qariPlaying && !searching;
+
+  void _onSttStatus(String st) {
+    if ((st == 'done' || st == 'notListening') && _idleSelf) {
+      Future.delayed(const Duration(milliseconds: 700), _idleListen);
+    }
+  }
+
+  // Ustaad OFF and nothing playing: wait for the hafiz to say "Start".
+  Future<void> _idleListen() async {
+    if (!_idleSelf || stt.isListening || !await _sttReady()) return;
+    await stt.listen(
+      localeId: 'en_US',
+      listenFor: const Duration(seconds: 15),
+      pauseFor: const Duration(seconds: 5),
+      onResult: (r) {
+        final t = r.recognizedWords.toLowerCase();
+        if (_idleSelf && (t.contains('start') || t.contains('shuru'))) {
+          stt.stop();
+          startQari();
+        }
+      },
+    );
+  }
+
+  // Between ayahs: 3 seconds to say "Stop"; otherwise the qari goes on.
+  Future<void> _gapThenNext(String next) async {
+    var stopped = false;
+    if (await _sttReady()) {
+      await stt.listen(
+        localeId: 'en_US',
+        listenFor: const Duration(seconds: 3),
+        onResult: (r) {
+          final t = r.recognizedWords.toLowerCase();
+          if (t.contains('stop') || t.contains('ruko')) stopped = true;
+        },
+      );
+    }
+    await Future.delayed(const Duration(milliseconds: 3200));
+    await stt.stop();
+    if (!qariPlaying) return;
+    if (stopped) {
+      stopQari();
+    } else {
+      playAyah(next);
+    }
   }
 
   Future<void> beep(String name) async {
@@ -457,18 +629,26 @@ class _HomeScreenState extends State<HomeScreen> {
       qariPlaying = false;
       message = 'Qari ruk gaye';
     });
+    Future.delayed(const Duration(milliseconds: 800), _idleListen);
   }
 
   Future<void> toggleSearch() async {
     if (searching) {
       await stt.stop();
       setState(() => searching = false);
+      _idleListen();
       return;
     }
     if (qariPlaying) stopQari();
-    final ok = await stt.initialize();
+    setState(() => searching = true);
+    await stt.stop();
+    await speak('Search', lang: 'en-US');
+    final ok = await _sttReady();
     if (!ok) {
-      setState(() => message = 'Mic ki ijazat dein');
+      setState(() {
+        searching = false;
+        message = 'Mic ki ijazat dein';
+      });
       return;
     }
     await beep('beep_start');
@@ -489,6 +669,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void onHeard(String text) {
     final key = index.search(text);
     setState(() => searching = false);
+    Future.delayed(const Duration(seconds: 2), _idleListen);
     if (key == null) {
       beep('beep_fail');
       setState(() => message = 'Ayat nahi mili, dobara parhein');
@@ -635,6 +816,21 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // Finger on an ayah: Ustaad ON = simulated recognition; Ustaad OFF = qari plays from that ayah.
+  void onWordTap(String ayah) {
+    if (teacherOn) {
+      onAyahRecognised(ayah);
+      return;
+    }
+    stt.stop();
+    setState(() {
+      qariPlaying = true;
+      qariRep = 0;
+    });
+    beep('beep_start');
+    playAyah(ayah);
+  }
+
   // Simulated ASR: in step 4 this is called by the server's answer.
   void onAyahRecognised(String ayah) {
     if (!teacherOn || state != HState.listening) return;
@@ -682,12 +878,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void setTeacher(bool on) {
     if (qariPlaying) stopQari();
-    if (searching) stt.stop();
+    stt.stop();
     setState(() {
       teacherOn = on;
       searching = false;
     });
     _go(HState.idle, msg: on ? 'Ustaad ne shuru kiya' : 'Ustaad ne roka');
+    speak(on ? 'Ustaad ne shuru kiya' : 'Ustaad ne roka');
+    if (!on) Future.delayed(const Duration(seconds: 2), _idleListen);
   }
 
   void changePage(int delta) {
@@ -715,6 +913,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _header(),
             _statusLine(),
             if (state == HState.asking || state == HState.waiting) _commandBar(),
+            _paraBar(),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
@@ -722,7 +921,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: PageView16(page: page, highlight: currentAyah, onWordTap: onAyahRecognised),
+                child: PageView16(page: page, highlight: currentAyah, onWordTap: onWordTap),
               ),
             ),
             const SizedBox(height: 10),
@@ -780,62 +979,65 @@ class _HomeScreenState extends State<HomeScreen> {
             searching ? const Color(0xFFC62828) : const Color(0xFF1565C0), toggleSearch),
       ]);
 
-  Widget _header() => Row(children: [
-        IconButton(
-            tooltip: 'Agla safha',
-            onPressed: () => changePage(1),
-            icon: const Icon(Icons.chevron_left)),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(
+  Widget _header() => Column(children: [
+        Row(children: [
+          IconButton(
+              tooltip: 'Agla safha', onPressed: () => changePage(1), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+            child: InkWell(
               onTap: pickSurah,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(
-                  child: Text('${page.firstSurah}. ${surahNames[page.firstSurah - 1]}',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                ),
+              child: Row(children: [
                 const Icon(Icons.arrow_drop_down),
+                Flexible(
+                  child: Text('${page.firstSurah}. ${surahArabic[page.firstSurah - 1]}',
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                ),
               ]),
             ),
-            Row(children: [
-              InkWell(
-                onTap: pickPara,
-                child: Text('Para $paraNumber \u25BE', style: const TextStyle(color: Colors.black54, fontSize: 15)),
-              ),
-              const SizedBox(width: 14),
-              InkWell(
-                onTap: pickPage,
-                child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(color: Colors.black54, fontSize: 15)),
-              ),
-            ]),
-          ]),
-        ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Row(children: [
-            const Text('Ustaad'),
-            Switch(value: teacherOn, onChanged: setTeacher),
-          ]),
-          Row(children: [
-            const Text('Repeat'),
-            IconButton(
-                onPressed: () => setState(() => repeatCount = (repeatCount - 1).clamp(1, 10)),
-                icon: const Icon(Icons.remove_circle_outline)),
-            Text('$repeatCount'),
-            IconButton(
-                onPressed: () => setState(() => repeatCount = (repeatCount + 1).clamp(1, 10)),
-                icon: const Icon(Icons.add_circle_outline)),
-          ]),
+          ),
+          const Text('Ustaad'),
+          Switch(value: teacherOn, onChanged: setTeacher),
+          IconButton(
+              tooltip: 'Band karo',
+              onPressed: exitApp,
+              icon: const Icon(Icons.power_settings_new, color: Color(0xFFC62828))),
+          IconButton(
+              tooltip: 'Pichla safha', onPressed: () => changePage(-1), icon: const Icon(Icons.chevron_right)),
         ]),
-        IconButton(
-            tooltip: 'Band karo',
-            onPressed: exitApp,
-            icon: const Icon(Icons.power_settings_new, color: Color(0xFFC62828))),
-        IconButton(
-            tooltip: 'Pichla safha',
-            onPressed: () => changePage(-1),
-            icon: const Icon(Icons.chevron_right)),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          const Text('Repeat'),
+          IconButton(
+              onPressed: () => setState(() => repeatCount = (repeatCount - 1).clamp(1, 10)),
+              icon: const Icon(Icons.remove_circle_outline)),
+          Text('$repeatCount', style: const TextStyle(fontSize: 18)),
+          IconButton(
+              onPressed: () => setState(() => repeatCount = (repeatCount + 1).clamp(1, 10)),
+              icon: const Icon(Icons.add_circle_outline)),
+        ]),
       ]);
+
+  // Para (Arabic name) and Safha, just above the page.
+  Widget _paraBar() => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          InkWell(
+            onTap: pickPage,
+            child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(fontSize: 15, color: Colors.black54)),
+          ),
+          const Spacer(),
+          InkWell(
+            onTap: pickPara,
+            child: Row(children: [
+              const Icon(Icons.arrow_drop_down),
+              Text('پارہ $paraNumber  ${paras[paraNumber - 1].name}',
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(fontFamily: quranFont, fontSize: 20)),
+            ]),
+          ),
+        ]),
+      );
 
   Widget _statusLine() => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
