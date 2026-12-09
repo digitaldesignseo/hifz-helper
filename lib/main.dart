@@ -503,14 +503,14 @@ class _HomeScreenState extends State<HomeScreen> {
       } else if (qariPlaying) {
         qariRep++;
         if (qariRep < repeatCount) {
-          _replay();
+          _gapThen(_replay); // short pause after every repeat to hear "Stop"
         } else {
           final n = index.next(currentAyah!);
           if (n == null) {
             stopQari();
           } else {
             qariRep = 0;
-            _gapThenNext(n);
+            _gapThen(() => playAyah(n));
           }
         }
       }
@@ -585,27 +585,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Between ayahs: 3 seconds to say "Stop"; otherwise the qari goes on.
-  Future<void> _gapThenNext(String next) async {
+  int _playGen = 0; // changes on every Start/Stop, so old pending steps are dropped
+
+  // After each recitation: about 3 seconds to say "Stop"; otherwise go on.
+  Future<void> _gapThen(Future<void> Function() next) async {
+    final gen = _playGen;
     var stopped = false;
     if (await _sttReady()) {
+      await stt.stop();
       await stt.listen(
         localeId: 'en_US',
         listenFor: const Duration(seconds: 3),
         onResult: (r) {
           final t = r.recognizedWords.toLowerCase();
-          if (t.contains('stop') || t.contains('ruko')) stopped = true;
+          if (t.contains('stop') || t.contains('ruko') || t.contains('top')) {
+            stopped = true;
+            if (gen == _playGen && qariPlaying) stopQari();
+          }
         },
       );
     }
     await Future.delayed(const Duration(milliseconds: 3200));
+    if (gen != _playGen || !qariPlaying || stopped) return;
     await stt.stop();
-    if (!qariPlaying) return;
-    if (stopped) {
-      stopQari();
-    } else {
-      playAyah(next);
-    }
+    await next();
   }
 
   Future<void> beep(String name) async {
@@ -644,6 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void startQari() {
     final onPage = page.ayahs;
     final start = (currentAyah != null && onPage.contains(currentAyah)) ? currentAyah! : onPage.first;
+    _playGen++;
     setState(() {
       qariPlaying = true;
       qariRep = 0;
@@ -653,7 +657,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void stopQari() {
+    _playGen++;
     qari.stop();
+    stt.stop();
+    beep('beep_fail');
     setState(() {
       qariPlaying = false;
       message = 'Qari ruk gaye';
@@ -858,6 +865,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     stt.stop();
+    qari.stop();
+    _playGen++;
     setState(() {
       qariPlaying = true;
       qariRep = 0;
