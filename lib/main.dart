@@ -591,31 +591,90 @@ class _HomeScreenState extends State<HomeScreen> {
   // After each recitation: about 5 seconds to say "Stop"; otherwise go on.
   // A short beep tells the hafiz the mic is open; what was heard is shown on screen.
   static const _stopWords = ['stop', 'top', 'ruko', 'rukho', 'سٹاپ', 'اسٹاپ', 'اسٹوپ', 'روکو', 'رکو', 'ستوب'];
+  static const _nextWords = ['next', 'agli', 'agla', 'aage', 'اگلی', 'اگلا', 'آگے', 'اگلے'];
+  static const _prevWords = ['previous', 'pichli', 'peechay', 'پچھلی', 'پچھلا', 'پیچھے'];
+
   Future<void> _gapThen(Future<void> Function() next) async {
     final gen = _playGen;
-    var stopped = false;
+    String? cmd; // stop | next | prev
     if (await _sttReady()) {
       await stt.stop();
       await Future.delayed(const Duration(milliseconds: 300));
       await beep('beep_start');
-      setState(() => message = 'Sun raha hai... "Stop" bolein');
+      setState(() => message = 'Sun raha hai... "Stop" ya "Agli ayat" bolein');
       await stt.listen(
         listenFor: const Duration(seconds: 5),
         pauseFor: const Duration(seconds: 4),
         onResult: (r) {
           final t = r.recognizedWords.toLowerCase();
           if (t.isNotEmpty && mounted) setState(() => message = 'Suna: $t');
+          if (cmd != null) return;
           if (_stopWords.any(t.contains)) {
-            stopped = true;
+            cmd = 'stop';
             if (gen == _playGen && qariPlaying) stopQari();
+          } else if (_nextWords.any(t.contains)) {
+            cmd = 'next';
+          } else if (_prevWords.any(t.contains)) {
+            cmd = 'prev';
           }
         },
       );
     }
     await Future.delayed(const Duration(milliseconds: 5300));
-    if (gen != _playGen || !qariPlaying || stopped) return;
+    if (gen != _playGen || !qariPlaying || cmd == 'stop') return;
     await stt.stop();
+    if (cmd == 'next' || cmd == 'prev') {
+      final i = index.order.indexOf(currentAyah!);
+      final j = cmd == 'next' ? i + 1 : i - 1;
+      if (j >= 0 && j < index.order.length) {
+        qariRep = 0;
+        await playAyah(index.order[j]);
+        return;
+      }
+    }
     await next();
+  }
+
+  // ---- Search by surah name: "سورة يس" / "سورة البقرة ٢٥٥" ----
+  static const _surahAlias = {
+    36: ['ياسين', 'يسين'], 20: ['طاها', 'طه'], 38: ['صاد'], 50: ['قاف'], 17: ['الاسراء'],
+    40: ['غافر'], 41: ['فصلت'], 76: ['الانسان'], 94: ['الشرح', 'الانشراح'], 111: ['المسد'],
+  };
+
+  Set<String> _bigrams(String x) => {for (var i = 0; i + 2 <= x.length; i++) x.substring(i, i + 2)};
+
+  String? _surahCommand(String heard) {
+    if (!heard.contains('سور') && !heard.contains('sura')) return null;
+    final numMatch = RegExp(r'[0-9٠-٩]+').firstMatch(heard);
+    int? ayah;
+    if (numMatch != null) {
+      final d = numMatch.group(0)!.split('').map((c) {
+        final i = '٠١٢٣٤٥٦٧٨٩'.indexOf(c);
+        return i >= 0 ? '$i' : c;
+      }).join();
+      ayah = int.tryParse(d);
+    }
+    final words = heard.replaceAll(RegExp(r'[0-9٠-٩]+'), ' ').split(RegExp(r'\s+'));
+    final rest = normSearch(words.where((w) => !w.contains('سور')).join());
+    if (rest.isEmpty) return null;
+    final hb = _bigrams(rest);
+    var best = -1;
+    var bestScore = 0.0;
+    for (var i = 0; i < 114; i++) {
+      for (final name in [surahArabic[i], ...?_surahAlias[i + 1]]) {
+        final nb = _bigrams(normSearch(name));
+        if (nb.isEmpty) continue;
+        final inter = hb.where(nb.contains).length;
+        final dice = 2 * inter / (hb.length + nb.length);
+        if (dice > bestScore) {
+          bestScore = dice;
+          best = i + 1;
+        }
+      }
+    }
+    if (best < 0 || bestScore < 0.5) return null;
+    final key = '$best:${ayah ?? 1}';
+    return index.page.containsKey(key) ? key : '$best:1';
   }
 
   Future<void> beep(String name) async {
@@ -710,7 +769,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void onHeard(String text) {
-    final key = index.search(text);
+    final byName = _surahCommand(text);
+    final key = byName ?? index.search(text);
     setState(() => searching = false);
     Future.delayed(const Duration(seconds: 2), _idleListen);
     if (key == null) {
@@ -724,6 +784,9 @@ class _HomeScreenState extends State<HomeScreen> {
       pageIndex = index.page[key]!;
       message = 'Mil gayi: ayat $key';
     });
+    final p = key.split(':');
+    speak('سورة ${surahArabic[int.parse(p[0]) - 1]}', lang: 'ar')
+        .then((_) => speak('Ayat number ${p[1]}'));
   }
 
   QuranPage get page => widget.pages[pageIndex];
