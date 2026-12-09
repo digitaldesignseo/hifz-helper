@@ -1,0 +1,21 @@
+name: hifz_helper
+description: Hifz Helper - Quran hifz practice for a blind hafiz with a teacher.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  wakelock_plus: ^1.2.8
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/quran_pages.json
+  fonts:
+    - family: IndopakNastaleeq
+      fonts:
+        - asset: assets/fonts/indopak_nastaleeq.ttf
