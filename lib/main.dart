@@ -469,6 +469,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool teacherOn = false; // Ustaad stays OFF until the teacher turns it on
   String? currentAyah;
   int repeatCount = 3;
+  final TransformationController zoomCtrl = TransformationController();
+  double zoom = 1.0;
   int repeatDone = 0;
   Timer? _timer;
   String message = 'App tayyar hai';
@@ -572,12 +574,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _idleListen() async {
     if (!_idleSelf || stt.isListening || !await _sttReady()) return;
     await stt.listen(
-      localeId: 'en_US',
       listenFor: const Duration(seconds: 15),
       pauseFor: const Duration(seconds: 5),
       onResult: (r) {
         final t = r.recognizedWords.toLowerCase();
-        if (_idleSelf && (t.contains('start') || t.contains('shuru'))) {
+        if (_idleSelf && ['start', 'shuru', 'سٹارٹ', 'اسٹارٹ', 'شروع'].any(t.contains)) {
           stt.stop();
           startQari();
         }
@@ -587,25 +588,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int _playGen = 0; // changes on every Start/Stop, so old pending steps are dropped
 
-  // After each recitation: about 3 seconds to say "Stop"; otherwise go on.
+  // After each recitation: about 5 seconds to say "Stop"; otherwise go on.
+  // A short beep tells the hafiz the mic is open; what was heard is shown on screen.
+  static const _stopWords = ['stop', 'top', 'ruko', 'rukho', 'سٹاپ', 'اسٹاپ', 'اسٹوپ', 'روکو', 'رکو', 'ستوب'];
   Future<void> _gapThen(Future<void> Function() next) async {
     final gen = _playGen;
     var stopped = false;
     if (await _sttReady()) {
       await stt.stop();
+      await Future.delayed(const Duration(milliseconds: 300));
+      await beep('beep_start');
+      setState(() => message = 'Sun raha hai... "Stop" bolein');
       await stt.listen(
-        localeId: 'en_US',
-        listenFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 5),
+        pauseFor: const Duration(seconds: 4),
         onResult: (r) {
           final t = r.recognizedWords.toLowerCase();
-          if (t.contains('stop') || t.contains('ruko') || t.contains('top')) {
+          if (t.isNotEmpty && mounted) setState(() => message = 'Suna: $t');
+          if (_stopWords.any(t.contains)) {
             stopped = true;
             if (gen == _playGen && qariPlaying) stopQari();
           }
         },
       );
     }
-    await Future.delayed(const Duration(milliseconds: 3200));
+    await Future.delayed(const Duration(milliseconds: 5300));
     if (gen != _playGen || !qariPlaying || stopped) return;
     await stt.stop();
     await next();
@@ -965,7 +972,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: PageView16(page: page, highlight: currentAyah, onWordTap: onWordTap, onWordLongPress: onWordLongPress),
+                child: InteractiveViewer(
+                  transformationController: zoomCtrl,
+                  minScale: 1,
+                  maxScale: 3,
+                  onInteractionEnd: (_) => setState(() => zoom = zoomCtrl.value.getMaxScaleOnAxis()),
+                  child: PageView16(page: page, highlight: currentAyah, onWordTap: onWordTap, onWordLongPress: onWordLongPress),
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -1033,10 +1046,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(children: [
                 const Icon(Icons.arrow_drop_down),
                 Flexible(
-                  child: Text('${page.firstSurah}. ${surahArabic[page.firstSurah - 1]}',
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: TextDirection.rtl,
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('${page.firstSurah}. ${surahArabic[page.firstSurah - 1]}',
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  ),
                 ),
               ]),
             ),
@@ -1070,7 +1086,19 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: pickPage,
             child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(fontSize: 15, color: Colors.black54)),
           ),
-          const Spacer(),
+          const Icon(Icons.zoom_out, size: 20),
+          Expanded(
+            child: Slider(
+              value: zoom,
+              min: 1,
+              max: 3,
+              onChanged: (v) {
+                setState(() => zoom = v);
+                zoomCtrl.value = Matrix4.identity()..scale(v, v, 1.0);
+              },
+            ),
+          ),
+          const Icon(Icons.zoom_in, size: 20),
           InkWell(
             onTap: pickPara,
             child: Row(children: [
