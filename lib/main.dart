@@ -1103,9 +1103,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: pickPara,
             child: Row(children: [
               const Icon(Icons.arrow_drop_down),
-              Text('پارہ $paraNumber  ${paras[paraNumber - 1].name}',
+              Text(paras[paraNumber - 1].name,
                   textDirection: TextDirection.rtl,
                   style: const TextStyle(fontFamily: quranFont, fontSize: 20)),
+              Text('  پارہ $paraNumber',
+                  textDirection: TextDirection.rtl, style: const TextStyle(fontSize: 16)),
             ]),
           ),
         ]),

@@ -64,7 +64,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk Noor-e-Hifz.apk
       - name: Shorebird patch
         if: env.SHOREBIRD_TOKEN != '' && !contains(github.event.head_commit.message, '[release]') && hashFiles('shorebird.yaml') != ''
-        run: shorebird patch android --release-version latest
+        run: shorebird patch android --release-version latest --allow-asset-diffs
 
       - name: Save android/ and shorebird.yaml back to the repo (first time only)
         run: |
