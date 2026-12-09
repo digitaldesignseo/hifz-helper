@@ -22,6 +22,123 @@ Future<void> main() async {
   runApp(HifzApp(pages: pages));
 }
 
+const surahNames = [
+  "Al-Fatihah",
+  "Al-Baqarah",
+  "Aal-e-Imran",
+  "An-Nisa",
+  "Al-Ma'idah",
+  "Al-An'am",
+  "Al-A'raf",
+  "Al-Anfal",
+  "At-Tawbah",
+  "Yunus",
+  "Hud",
+  "Yusuf",
+  "Ar-Ra'd",
+  "Ibrahim",
+  "Al-Hijr",
+  "An-Nahl",
+  "Bani Isra'il",
+  "Al-Kahf",
+  "Maryam",
+  "Ta-Ha",
+  "Al-Anbiya",
+  "Al-Hajj",
+  "Al-Mu'minun",
+  "An-Nur",
+  "Al-Furqan",
+  "Ash-Shu'ara",
+  "An-Naml",
+  "Al-Qasas",
+  "Al-Ankabut",
+  "Ar-Rum",
+  "Luqman",
+  "As-Sajdah",
+  "Al-Ahzab",
+  "Saba",
+  "Fatir",
+  "Ya-Sin",
+  "As-Saffat",
+  "Sad",
+  "Az-Zumar",
+  "Ghafir",
+  "Fussilat",
+  "Ash-Shura",
+  "Az-Zukhruf",
+  "Ad-Dukhan",
+  "Al-Jathiyah",
+  "Al-Ahqaf",
+  "Muhammad",
+  "Al-Fath",
+  "Al-Hujurat",
+  "Qaf",
+  "Adh-Dhariyat",
+  "At-Tur",
+  "An-Najm",
+  "Al-Qamar",
+  "Ar-Rahman",
+  "Al-Waqi'ah",
+  "Al-Hadid",
+  "Al-Mujadilah",
+  "Al-Hashr",
+  "Al-Mumtahanah",
+  "As-Saff",
+  "Al-Jumu'ah",
+  "Al-Munafiqun",
+  "At-Taghabun",
+  "At-Talaq",
+  "At-Tahrim",
+  "Al-Mulk",
+  "Al-Qalam",
+  "Al-Haqqah",
+  "Al-Ma'arij",
+  "Nuh",
+  "Al-Jinn",
+  "Al-Muzzammil",
+  "Al-Muddaththir",
+  "Al-Qiyamah",
+  "Al-Insan",
+  "Al-Mursalat",
+  "An-Naba",
+  "An-Nazi'at",
+  "Abasa",
+  "At-Takwir",
+  "Al-Infitar",
+  "Al-Mutaffifin",
+  "Al-Inshiqaq",
+  "Al-Buruj",
+  "At-Tariq",
+  "Al-A'la",
+  "Al-Ghashiyah",
+  "Al-Fajr",
+  "Al-Balad",
+  "Ash-Shams",
+  "Al-Layl",
+  "Ad-Duha",
+  "Ash-Sharh",
+  "At-Tin",
+  "Al-Alaq",
+  "Al-Qadr",
+  "Al-Bayyinah",
+  "Az-Zalzalah",
+  "Al-Adiyat",
+  "Al-Qari'ah",
+  "At-Takathur",
+  "Al-Asr",
+  "Al-Humazah",
+  "Al-Fil",
+  "Quraysh",
+  "Al-Ma'un",
+  "Al-Kawthar",
+  "Al-Kafirun",
+  "An-Nasr",
+  "Al-Masad",
+  "Al-Ikhlas",
+  "Al-Falaq",
+  "An-Nas",
+];
+
 // ---------------- Data ----------------
 
 class Word {
@@ -114,6 +231,68 @@ class _HomeScreenState extends State<HomeScreen> {
   String message = 'App tayyar hai';
 
   QuranPage get page => widget.pages[pageIndex];
+
+  // First page of each surah (index 0 = surah 1), worked out from the data.
+  late final List<int> surahStartPage = () {
+    final out = List<int>.filled(115, -1);
+    for (var p = 0; p < widget.pages.length; p++) {
+      for (final l in widget.pages[p].lines) {
+        for (final w in l.words) {
+          final parts = w.ayah.split(':');
+          if (parts[1] == '1') {
+            final s = int.parse(parts[0]);
+            if (out[s] < 0) out[s] = p;
+          }
+        }
+      }
+    }
+    return out;
+  }();
+
+  void goToPage(int index) {
+    setState(() {
+      pageIndex = index.clamp(0, widget.pages.length - 1);
+      currentAyah = null;
+    });
+    _go(HState.idle, msg: 'Safha ${pageIndex + 1}');
+  }
+
+  Future<void> pickSurah() async {
+    final s = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.75,
+        child: ListView.builder(
+          itemCount: 114,
+          itemBuilder: (_, i) => ListTile(
+            leading: CircleAvatar(child: Text('${i + 1}')),
+            title: Text(surahNames[i]),
+            trailing: Text('Safha ${surahStartPage[i + 1] + 1}'),
+            onTap: () => Navigator.pop(ctx, i + 1),
+          ),
+        ),
+      ),
+    );
+    if (s != null) goToPage(surahStartPage[s]);
+  }
+
+  Future<void> pickPage() async {
+    final ctrl = TextEditingController();
+    final n = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Safha number (1-548)'),
+        content: TextField(controller: ctrl, keyboardType: TextInputType.number, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)), child: const Text('Kholo')),
+        ],
+      ),
+    );
+    if (n != null && n >= 1 && n <= widget.pages.length) goToPage(n - 1);
+  }
 
   @override
   void dispose() {
@@ -259,9 +438,21 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.chevron_left)),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Surah ${page.firstSurah}',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text('Safha ${pageIndex + 1}', style: const TextStyle(color: Colors.black54)),
+            InkWell(
+              onTap: pickSurah,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: Text('${page.firstSurah}. ${surahNames[page.firstSurah - 1]}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+                const Icon(Icons.arrow_drop_down),
+              ]),
+            ),
+            InkWell(
+              onTap: pickPage,
+              child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(color: Colors.black54)),
+            ),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -372,7 +563,7 @@ class PageView16 extends StatelessWidget {
       )..layout();
       total += tp.width;
     }
-    final avail = width - minGap * (l.words.length - 1);
+    final avail = (width - minGap * (l.words.length - 1)) * 0.96; // room for waqf signs
     final size = total > avail ? baseSize * avail / total : baseSize;
 
     bool hl(Word w) => highlight != null && w.ayah == highlight;
