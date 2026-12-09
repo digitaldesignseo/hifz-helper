@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 const quranFont = 'IndopakNastaleeq';
@@ -358,9 +357,11 @@ class _HomeScreenState extends State<HomeScreen> {
       await beeper.setAsset('assets/$name.wav');
       await beeper.play();
     } catch (_) {}
-    try {
-      Vibration.vibrate(duration: name == 'beep_fail' ? 500 : 200);
-    } catch (_) {}
+    HapticFeedback.vibrate();
+    if (name != 'beep_start') {
+      await Future.delayed(const Duration(milliseconds: 250));
+      HapticFeedback.vibrate();
+    }
   }
 
   Future<void> playAyah(String key) async {
