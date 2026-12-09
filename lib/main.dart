@@ -139,6 +139,48 @@ const surahNames = [
   "An-Nas",
 ];
 
+class ParaInfo {
+  final int number;
+  final String startAyah;
+  final int pageIndex;
+  final String name;
+  const ParaInfo(this.number, this.startAyah, this.pageIndex, this.name);
+}
+
+// Indo-Pak para starts, checked against the 16-line layout (every para starts at the top of a page).
+const paras = [
+  ParaInfo(1, "1:1", 0, "الٓمّٓ"),
+  ParaInfo(2, "2:142", 19, "سَیَقُوْلُ السُّفَهَآءُ"),
+  ParaInfo(3, "2:253", 37, "تِلْكَ الرُّسُلُ"),
+  ParaInfo(4, "3:92", 55, "لَنْ تَنَالُوا"),
+  ParaInfo(5, "4:24", 73, "وَّالْمُحْصَنٰتُ مِنَ"),
+  ParaInfo(6, "4:148", 91, "لَا یُحِبُّ"),
+  ParaInfo(7, "5:83", 109, "وَاِذَا سَمِعُوْا"),
+  ParaInfo(8, "6:111", 127, "وَلَوْ اَنَّنَا"),
+  ParaInfo(9, "7:88", 145, "قَالَ الْمَلَاُ"),
+  ParaInfo(10, "8:41", 163, "وَاعْلَمُوْۤا اَنَّمَا"),
+  ParaInfo(11, "9:94", 181, "یَعْتَذِرُوْنَ اِلَیْكُمْ"),
+  ParaInfo(12, "11:6", 199, "وَمَا مِنْ"),
+  ParaInfo(13, "12:53", 217, "وَمَاۤ اُبَرِّئُ"),
+  ParaInfo(14, "15:2", 235, "رُبَمَا"),
+  ParaInfo(15, "17:1", 253, "سُبْحٰنَ الَّذِیْۤ"),
+  ParaInfo(16, "18:75", 271, "قَالَ اَلَمْ"),
+  ParaInfo(17, "21:1", 289, "اِقْتَرَبَ لِلنَّاسِ"),
+  ParaInfo(18, "23:1", 307, "قَدْ اَفْلَحَ"),
+  ParaInfo(19, "25:21", 325, "وَقَالَ الَّذِیْنَ"),
+  ParaInfo(20, "27:60", 343, "اَمَّنْ خَلَقَ"),
+  ParaInfo(21, "29:45", 361, "اُتْلُ مَاۤ"),
+  ParaInfo(22, "33:31", 379, "وَمَنْ یَّقْنُتْ"),
+  ParaInfo(23, "36:22", 397, "وَمَا لِیَ"),
+  ParaInfo(24, "39:32", 415, "فَمَنْ اَظْلَمُ"),
+  ParaInfo(25, "41:47", 433, "اِلَیْهِ یُرَدُّ"),
+  ParaInfo(26, "46:1", 451, "حٰمٓ"),
+  ParaInfo(27, "51:31", 469, "قَالَ فَمَا"),
+  ParaInfo(28, "58:1", 487, "قَدْ سَمِعَ"),
+  ParaInfo(29, "67:1", 507, "تَبٰرَكَ الَّذِیْ"),
+  ParaInfo(30, "78:1", 527, "عَمَّ"),
+];
+
 // ---------------- Data ----------------
 
 class Word {
@@ -275,6 +317,36 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (s != null) goToPage(surahStartPage[s]);
+  }
+
+  int get paraNumber {
+    var n = 1;
+    for (final p in paras) {
+      if (p.pageIndex <= pageIndex) n = p.number;
+    }
+    return n;
+  }
+
+  Future<void> pickPara() async {
+    final i = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.75,
+        child: ListView.builder(
+          itemCount: paras.length,
+          itemBuilder: (_, i) => ListTile(
+            leading: CircleAvatar(child: Text('${paras[i].number}')),
+            title: Text(paras[i].name,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(fontFamily: quranFont, fontSize: 24)),
+            trailing: Text('Safha ${paras[i].pageIndex + 1}'),
+            onTap: () => Navigator.pop(ctx, i),
+          ),
+        ),
+      ),
+    );
+    if (i != null) goToPage(paras[i].pageIndex);
   }
 
   Future<void> pickPage() async {
@@ -449,10 +521,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Icon(Icons.arrow_drop_down),
               ]),
             ),
-            InkWell(
-              onTap: pickPage,
-              child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(color: Colors.black54)),
-            ),
+            Row(children: [
+              InkWell(
+                onTap: pickPara,
+                child: Text('Para $paraNumber \u25BE', style: const TextStyle(color: Colors.black54, fontSize: 15)),
+              ),
+              const SizedBox(width: 14),
+              InkWell(
+                onTap: pickPage,
+                child: Text('Safha ${pageIndex + 1} \u25BE', style: const TextStyle(color: Colors.black54, fontSize: 15)),
+              ),
+            ]),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
