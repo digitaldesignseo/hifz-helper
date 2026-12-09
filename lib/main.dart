@@ -7,6 +7,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 const quranFont = 'IndopakNastaleeq';
@@ -230,6 +232,61 @@ class QuranPage {
   }
 }
 
+// ---------------- Search index (whole Quran) ----------------
+
+String normArabic(String t) {
+  t = t.replaceAll(RegExp(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\uE000-\uF8FF\u0640]'), '');
+  const map = {'ی': 'ي', 'ى': 'ي', 'ک': 'ك', 'ہ': 'ه', 'ة': 'ه', 'ٱ': 'ا', 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ؤ': 'و', 'ئ': 'ي'};
+  map.forEach((a, b) => t = t.replaceAll(a, b));
+  return t.replaceAll(RegExp(r'[^\u0621-\u064A]'), '');
+}
+
+Set<String> trigrams(String s) => {for (var i = 0; i + 3 <= s.length; i++) s.substring(i, i + 3)};
+
+class QuranIndex {
+  final List<String> order = []; // all ayah keys in Quran order
+  final Map<String, int> page = {}; // ayah -> first page index
+  final Map<String, Set<String>> grams = {};
+
+  QuranIndex(List<QuranPage> pages) {
+    final text = <String, StringBuffer>{};
+    for (var p = 0; p < pages.length; p++) {
+      for (final l in pages[p].lines) {
+        for (final w in l.words) {
+          if (!page.containsKey(w.ayah)) {
+            page[w.ayah] = p;
+            order.add(w.ayah);
+            text[w.ayah] = StringBuffer();
+          }
+          if (!w.marker) text[w.ayah]!.write(normArabic(w.text));
+        }
+      }
+    }
+    text.forEach((k, v) => grams[k] = trigrams(v.toString()));
+  }
+
+  /// Best ayah for what the reciter said, or null if not sure.
+  String? search(String heard) {
+    final h = trigrams(normArabic(heard));
+    if (h.length < 4) return null;
+    String? best;
+    var bestScore = 0.0;
+    grams.forEach((k, g) {
+      final score = h.where(g.contains).length / h.length;
+      if (score > bestScore || (score == bestScore && best != null && g.length < grams[best]!.length)) {
+        bestScore = score;
+        best = k;
+      }
+    });
+    return bestScore >= 0.5 ? best : null;
+  }
+
+  String? next(String key) {
+    final i = order.indexOf(key);
+    return (i >= 0 && i < order.length - 1) ? order[i + 1] : null;
+  }
+}
+
 // ---------------- State machine ----------------
 
 enum HState { idle, listening, repeating, asking, waiting }
@@ -271,6 +328,116 @@ class _HomeScreenState extends State<HomeScreen> {
   int repeatDone = 0;
   Timer? _timer;
   String message = 'App tayyar hai';
+
+  // Ustaad OFF mode: Qari playback and Search.
+  late final QuranIndex index = QuranIndex(widget.pages);
+  final AudioPlayer qari = AudioPlayer();
+  final AudioPlayer beeper = AudioPlayer();
+  final SpeechToText stt = SpeechToText();
+  bool qariPlaying = false;
+  bool searching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    qari.processingStateStream.listen((st) {
+      if (st == ProcessingState.completed && qariPlaying && currentAyah != null) {
+        final n = index.next(currentAyah!);
+        if (n == null) {
+          stopQari();
+        } else {
+          playAyah(n);
+        }
+      }
+    });
+  }
+
+  Future<void> beep(String name) async {
+    try {
+      await beeper.setAsset('assets/$name.wav');
+      await beeper.play();
+    } catch (_) {}
+    HapticFeedback.heavyImpact();
+  }
+
+  Future<void> playAyah(String key) async {
+    final parts = key.split(':');
+    final url = 'https://everyayah.com/data/Husary_128kbps/'
+        '${parts[0].padLeft(3, '0')}${parts[1].padLeft(3, '0')}.mp3';
+    setState(() {
+      currentAyah = key;
+      pageIndex = index.page[key]!;
+      message = 'Qari: ayat $key';
+    });
+    try {
+      await qari.setUrl(url);
+      await qari.play();
+    } catch (e) {
+      setState(() {
+        qariPlaying = false;
+        message = 'Audio nahi chali. Internet check karein.';
+      });
+    }
+  }
+
+  void startQari() {
+    final onPage = page.ayahs;
+    final start = (currentAyah != null && onPage.contains(currentAyah)) ? currentAyah! : onPage.first;
+    setState(() => qariPlaying = true);
+    beep('beep_start');
+    playAyah(start);
+  }
+
+  void stopQari() {
+    qari.stop();
+    setState(() {
+      qariPlaying = false;
+      message = 'Qari ruk gaye';
+    });
+  }
+
+  Future<void> toggleSearch() async {
+    if (searching) {
+      await stt.stop();
+      setState(() => searching = false);
+      return;
+    }
+    if (qariPlaying) stopQari();
+    final ok = await stt.initialize();
+    if (!ok) {
+      setState(() => message = 'Mic ki ijazat dein');
+      return;
+    }
+    await beep('beep_start');
+    setState(() {
+      searching = true;
+      message = 'Ayat parhein, app dhoond rahi hai...';
+    });
+    await stt.listen(
+      localeId: 'ar_SA',
+      listenFor: const Duration(seconds: 20),
+      pauseFor: const Duration(seconds: 3),
+      onResult: (r) {
+        if (r.finalResult) onHeard(r.recognizedWords);
+      },
+    );
+  }
+
+  void onHeard(String text) {
+    final key = index.search(text);
+    setState(() => searching = false);
+    if (key == null) {
+      beep('beep_fail');
+      setState(() => message = 'Ayat nahi mili, dobara parhein');
+      return;
+    }
+    beep('beep_found');
+    setState(() {
+      currentAyah = key;
+      pageIndex = index.page[key]!;
+      message = 'Mil gayi: ayat $key';
+    });
+  }
 
   QuranPage get page => widget.pages[pageIndex];
 
@@ -369,6 +536,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    qari.dispose();
+    beeper.dispose();
     super.dispose();
   }
 
@@ -445,7 +614,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void setTeacher(bool on) {
-    setState(() => teacherOn = on);
+    if (qariPlaying) stopQari();
+    if (searching) stt.stop();
+    setState(() {
+      teacherOn = on;
+      searching = false;
+    });
     _go(HState.idle, msg: on ? 'Ustaad ne shuru kiya' : 'Ustaad ne roka');
   }
 
@@ -480,7 +654,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            Semantics(
+            if (teacherOn)
+              Semantics(
               button: true,
               label: running ? 'Stop' : 'Start',
               child: SizedBox(
@@ -497,11 +672,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            if (!teacherOn) _selfButtons(),
           ]),
         ),
       ),
     );
   }
+
+  Widget _bigButton(String label, Color color, VoidCallback onTap) => Expanded(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: SizedBox(
+            height: 76,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: color,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: onTap,
+              child: Text(label, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ),
+      );
+
+  // Ustaad OFF: left = Qari recites from this page, right = Search by reciting.
+  Widget _selfButtons() => Row(children: [
+        _bigButton(qariPlaying ? 'Qari Stop' : 'Qari Start',
+            qariPlaying ? const Color(0xFFC62828) : const Color(0xFF2E7D32),
+            qariPlaying ? stopQari : startQari),
+        const SizedBox(width: 10),
+        _bigButton(searching ? 'Sun raha...' : 'Search',
+            searching ? const Color(0xFFC62828) : const Color(0xFF1565C0), toggleSearch),
+      ]);
 
   Widget _header() => Row(children: [
         IconButton(

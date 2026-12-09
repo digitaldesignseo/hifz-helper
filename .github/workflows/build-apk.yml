@@ -21,6 +21,15 @@ jobs:
         run: |
           flutter create --platforms=android --project-name hifz_helper --org com.ddesignseo .
           sed -i 's/android:label="[^"]*"/android:label="Noor-e-Hifz"/' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          perms = ('<uses-permission android:name="android.permission.INTERNET"/>\n'
+                   '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+                   '    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>\n')
+          s = s.replace('<application', perms + '    <application', 1)
+          open(p, 'w').write(s)
+          PY
       - run: flutter pub get
       - run: flutter build apk --release
       - name: Publish APK

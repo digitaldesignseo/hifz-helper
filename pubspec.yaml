@@ -10,11 +10,16 @@ dependencies:
   flutter:
     sdk: flutter
   wakelock_plus: ^1.2.8
+  just_audio: ^0.9.42
+  speech_to_text: ^7.0.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/quran_pages.json
+    - assets/beep_start.wav
+    - assets/beep_found.wav
+    - assets/beep_fail.wav
   fonts:
     - family: IndopakNastaleeq
       fonts:
