@@ -413,8 +413,12 @@ class QuranIndex {
         if (jac > score) score = jac;
         if (t.length <= win) break;
       }
-      if (score > bestScore) {
-        bestScore = score;
+      // Small bonus when the recitation covers most of the ayah, so a phrase
+      // like "الحمد لله رب العالمين" picks 1:2 rather than a longer ayah ending with it.
+      final cover = h.length >= t.length ? 1.0 : h.length / t.length;
+      final total = score * 0.9 + cover * 0.1;
+      if (total > bestScore) {
+        bestScore = total;
         best = k;
       }
     });
