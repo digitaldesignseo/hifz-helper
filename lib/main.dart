@@ -361,42 +361,64 @@ String normArabic(String t) {
 
 Set<String> trigrams(String s) => {for (var i = 0; i + 3 <= s.length; i++) s.substring(i, i + 3)};
 
+// Search skeleton: also drop alif and hamza, because Indo-Pak spelling
+// (e.g. كتٰب, صلٰوة) and normal Arabic (كتاب, صلاة) differ mostly there.
+String normSearch(String t) => normArabic(t).replaceAll(RegExp('[اء]'), '');
+
 class QuranIndex {
   final List<String> order = []; // all ayah keys in Quran order
   final Map<String, int> page = {}; // ayah -> first page index
+  final Map<String, String> text = {}; // ayah -> search skeleton
   final Map<String, Set<String>> grams = {};
 
   QuranIndex(List<QuranPage> pages) {
-    final text = <String, StringBuffer>{};
+    final buf = <String, StringBuffer>{};
     for (var p = 0; p < pages.length; p++) {
       for (final l in pages[p].lines) {
         for (final w in l.words) {
           if (!page.containsKey(w.ayah)) {
             page[w.ayah] = p;
             order.add(w.ayah);
-            text[w.ayah] = StringBuffer();
+            buf[w.ayah] = StringBuffer();
           }
-          if (!w.marker) text[w.ayah]!.write(normArabic(w.text));
+          if (!w.marker) buf[w.ayah]!.write(normSearch(w.text));
         }
       }
     }
-    text.forEach((k, v) => grams[k] = trigrams(v.toString()));
+    buf.forEach((k, v) {
+      text[k] = v.toString();
+      grams[k] = trigrams(text[k]!);
+    });
   }
 
   /// Best ayah for what the reciter said, or null if not sure.
+  /// Step 1: quick filter by shared trigrams. Step 2: compare with the best
+  /// same-length piece of each candidate ayah, so long ayahs get no unfair advantage.
   String? search(String heard) {
-    final h = trigrams(normArabic(heard));
-    if (h.length < 4) return null;
+    final h = normSearch(heard);
+    final hg = trigrams(h);
+    if (hg.length < 4) return null;
     String? best;
     var bestScore = 0.0;
     grams.forEach((k, g) {
-      final score = h.where(g.contains).length / h.length;
-      if (score > bestScore || (score == bestScore && best != null && g.length < grams[best]!.length)) {
+      if (hg.where(g.contains).length / hg.length < 0.35) return;
+      final t = text[k]!;
+      final win = h.length;
+      var score = 0.0;
+      for (var p = 0; p == 0 || p + win <= t.length; p += 3) {
+        final piece = t.length <= win ? t : t.substring(p, p + win);
+        final pg = trigrams(piece);
+        final inter = hg.where(pg.contains).length;
+        final jac = inter / (hg.length + pg.length - inter);
+        if (jac > score) score = jac;
+        if (t.length <= win) break;
+      }
+      if (score > bestScore) {
         bestScore = score;
         best = k;
       }
     });
-    return bestScore >= 0.5 ? best : null;
+    return bestScore >= 0.3 ? best : null;
   }
 
   String? next(String key) {
