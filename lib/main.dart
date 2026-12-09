@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 const quranFont = 'IndopakNastaleeq';
@@ -357,7 +358,9 @@ class _HomeScreenState extends State<HomeScreen> {
       await beeper.setAsset('assets/$name.wav');
       await beeper.play();
     } catch (_) {}
-    HapticFeedback.heavyImpact();
+    try {
+      Vibration.vibrate(duration: name == 'beep_fail' ? 500 : 200);
+    } catch (_) {}
   }
 
   Future<void> playAyah(String key) async {
@@ -548,8 +551,8 @@ class _HomeScreenState extends State<HomeScreen> {
       state = s;
       if (msg != null) message = msg;
     });
-    HapticFeedback.mediumImpact();
-    // TODO step 3: beep + spoken prompt (Urdu) for every change.
+    beep(s == HState.idle ? 'beep_fail' : 'beep_start'); // every change: beep + vibration
+    // TODO step 3: spoken prompt (Urdu) for every change.
   }
 
   void onMainButton() {
@@ -582,6 +585,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (repeatDone >= repeatCount) {
         t.cancel();
         _go(HState.asking, msg: 'Agli ayat par jaoon?');
+        beep('beep_found');
       }
     });
   }

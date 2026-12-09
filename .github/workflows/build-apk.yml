@@ -26,6 +26,7 @@ jobs:
           s = open(p).read()
           perms = ('<uses-permission android:name="android.permission.INTERNET"/>\n'
                    '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+                   '    <uses-permission android:name="android.permission.VIBRATE"/>\n'
                    '    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>\n')
           s = s.replace('<application', perms + '    <application', 1)
           open(p, 'w').write(s)
