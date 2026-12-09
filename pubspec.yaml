@@ -18,6 +18,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/quran_pages.json
+    - shorebird.yaml
     - assets/beep_start.wav
     - assets/beep_found.wav
     - assets/beep_fail.wav

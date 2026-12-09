@@ -323,7 +323,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int pageIndex = 2; // page 3 (Al-Baqarah 2:5-17), the tested page
   HState state = HState.idle;
-  bool teacherOn = true;
+  bool teacherOn = false; // Ustaad stays OFF until the teacher turns it on
   String? currentAyah;
   int repeatCount = 3;
   int repeatDone = 0;

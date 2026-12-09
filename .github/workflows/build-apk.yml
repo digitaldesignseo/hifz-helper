@@ -69,7 +69,7 @@ jobs:
       - name: Save android/ and shorebird.yaml back to the repo (first time only)
         run: |
           git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -f android shorebird.yaml 2>/dev/null || true
+          git add -f android shorebird.yaml pubspec.yaml 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Add generated android project and shorebird.yaml [skip ci]" && git push)
       - name: Publish APK
         if: hashFiles('Noor-e-Hifz.apk') != ''
