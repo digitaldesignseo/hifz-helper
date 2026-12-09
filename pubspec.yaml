@@ -1,7 +1,7 @@
 name: hifz_helper
 description: Hifz Helper - Quran hifz practice for a blind hafiz with a teacher.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -12,6 +12,7 @@ dependencies:
   wakelock_plus: ^1.2.8
   just_audio: ^0.9.42
   speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
 
 flutter:
   uses-material-design: true

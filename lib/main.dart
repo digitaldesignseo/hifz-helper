@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -337,19 +338,74 @@ class _HomeScreenState extends State<HomeScreen> {
   bool qariPlaying = false;
   bool searching = false;
 
+  final FlutterTts tts = FlutterTts();
+  int qariRep = 0; // repeats done for the current ayah in Qari mode
+  bool hafizPlaying = false; // Husary repeating the recognised ayah (Ustaad ON mode)
+
   @override
   void initState() {
     super.initState();
     qari.processingStateStream.listen((st) {
-      if (st == ProcessingState.completed && qariPlaying && currentAyah != null) {
-        final n = index.next(currentAyah!);
-        if (n == null) {
-          stopQari();
+      if (st != ProcessingState.completed || currentAyah == null) return;
+      if (hafizPlaying) {
+        setState(() => repeatDone++);
+        if (repeatDone < repeatCount) {
+          _replay();
         } else {
-          playAyah(n);
+          hafizPlaying = false;
+          _go(HState.asking, msg: 'Agli ayat par jaoon?');
+          beep('beep_found');
+          speak('Agli ayat par jaoon?');
+        }
+      } else if (qariPlaying) {
+        qariRep++;
+        if (qariRep < repeatCount) {
+          _replay();
+        } else {
+          final n = index.next(currentAyah!);
+          if (n == null) {
+            stopQari();
+          } else {
+            qariRep = 0;
+            playAyah(n);
+          }
         }
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _welcome());
+  }
+
+  Future<void> _replay() async {
+    await qari.seek(Duration.zero);
+    await qari.play();
+  }
+
+  Future<void> speak(String text, {String lang = 'ur-PK'}) async {
+    try {
+      await tts.setLanguage(lang);
+      await tts.awaitSpeakCompletion(true);
+      await tts.speak(text);
+    } catch (_) {}
+  }
+
+  // App open: Bismillah (Husary 1:1), then "App tayyar hai".
+  Future<void> _welcome() async {
+    try {
+      await qari.setUrl('https://everyayah.com/data/Husary_128kbps/001001.mp3');
+      await qari.play();
+      await qari.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
+    } catch (_) {}
+    await speak('App tayyar hai. Safha ${pageIndex + 1}');
+  }
+
+  // Exit: always "Sadaqa Allahul Azeem" before closing.
+  Future<void> exitApp() async {
+    qariPlaying = false;
+    hafizPlaying = false;
+    await qari.stop();
+    await stt.stop();
+    await speak('صَدَقَ اللّٰهُ الْعَظِيْم', lang: 'ar');
+    SystemNavigator.pop();
   }
 
   Future<void> beep(String name) async {
@@ -387,7 +443,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void startQari() {
     final onPage = page.ayahs;
     final start = (currentAyah != null && onPage.contains(currentAyah)) ? currentAyah! : onPage.first;
-    setState(() => qariPlaying = true);
+    setState(() {
+      qariPlaying = true;
+      qariRep = 0;
+    });
     beep('beep_start');
     playAyah(start);
   }
@@ -548,6 +607,10 @@ class _HomeScreenState extends State<HomeScreen> {
   // Every state change goes through here, so teacher OFF can always stop everything.
   void _go(HState s, {String? msg}) {
     _timer?.cancel();
+    if (s == HState.idle && hafizPlaying) {
+      hafizPlaying = false;
+      qari.stop();
+    }
     setState(() {
       state = s;
       if (msg != null) message = msg;
@@ -561,6 +624,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (state == HState.idle) {
       _go(HState.listening, msg: 'Parhna shuru karein');
     } else if (state == HState.asking || state == HState.repeating) {
+      if (hafizPlaying) {
+        hafizPlaying = false;
+        qari.stop();
+      }
       // Hafiz pressed Stop after the question: listen for a command (5-8 s).
       _go(HState.waiting, msg: 'Bolein: "Go to Next" ya "Repeat"');
     } else {
@@ -580,15 +647,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _startRepeating() {
     _go(HState.repeating, msg: 'Ayat $currentAyah dohrai ja rahi hai');
-    // Simulated Husary playback: one repeat every 2 seconds. Step 3 plays real audio.
-    _timer = Timer.periodic(const Duration(seconds: 2), (t) {
-      setState(() => repeatDone++);
-      if (repeatDone >= repeatCount) {
-        t.cancel();
-        _go(HState.asking, msg: 'Agli ayat par jaoon?');
-        beep('beep_found');
-      }
-    });
+    hafizPlaying = true;
+    setState(() => repeatDone = 0);
+    final key = currentAyah!;
+    playAyah(key);
   }
 
   // Simulated voice commands (step 3 uses on-device keyword recognition).
@@ -640,7 +702,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final running = state != HState.idle;
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) exitApp();
+      },
+      child: Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
@@ -681,6 +748,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
       ),
+    ),
     );
   }
 
@@ -759,6 +827,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: const Icon(Icons.add_circle_outline)),
           ]),
         ]),
+        IconButton(
+            tooltip: 'Band karo',
+            onPressed: exitApp,
+            icon: const Icon(Icons.power_settings_new, color: Color(0xFFC62828))),
         IconButton(
             tooltip: 'Pichla safha',
             onPressed: () => changePage(-1),
