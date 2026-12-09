@@ -512,7 +512,9 @@ class _HomeScreenState extends State<HomeScreen> {
       await qari.play();
       await qari.processingStateStream.firstWhere((s) => s == ProcessingState.completed);
     } catch (_) {}
-    await speak('App tayyar hai. Safha ${pageIndex + 1}');
+    final a = (currentAyah ?? page.ayahs.first).split(':');
+    await speak('سورة ${surahArabic[int.parse(a[0]) - 1]}', lang: 'ar');
+    await speak('Ayat number ${a[1]}. Safha ${pageIndex + 1}. App tayyar hai');
     _idleListen();
   }
 
@@ -601,6 +603,7 @@ class _HomeScreenState extends State<HomeScreen> {
       pageIndex = index.page[key]!;
       message = 'Qari: ayat $key';
     });
+    WakelockPlus.enable(); // keep the screen on while the Quran plays
     try {
       await qari.setUrl(url);
       await qari.play();
@@ -817,6 +820,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // Finger on an ayah: Ustaad ON = simulated recognition; Ustaad OFF = qari plays from that ayah.
+  void onWordLongPress(String ayah) {
+    if (teacherOn) setTeacher(false);
+    HapticFeedback.heavyImpact();
+    onWordTap(ayah);
+  }
+
   void onWordTap(String ayah) {
     if (teacherOn) {
       onAyahRecognised(ayah);
@@ -921,7 +930,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: PageView16(page: page, highlight: currentAyah, onWordTap: onWordTap),
+                child: PageView16(page: page, highlight: currentAyah, onWordTap: onWordTap, onWordLongPress: onWordLongPress),
               ),
             ),
             const SizedBox(height: 10),
@@ -1080,7 +1089,9 @@ class PageView16 extends StatelessWidget {
   final QuranPage page;
   final String? highlight;
   final void Function(String ayah) onWordTap;
-  const PageView16({super.key, required this.page, this.highlight, required this.onWordTap});
+  final void Function(String ayah) onWordLongPress;
+  const PageView16(
+      {super.key, required this.page, this.highlight, required this.onWordTap, required this.onWordLongPress});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
@@ -1134,6 +1145,7 @@ class PageView16 extends StatelessWidget {
       final w = l.words[i];
       children.add(GestureDetector(
         onTap: () => onWordTap(w.ayah),
+        onLongPress: () => onWordLongPress(w.ayah),
         child: Container(
           color: hl(w) ? highlightColor : null,
           alignment: Alignment.center,
